@@ -53,9 +53,13 @@ jobs:
           build-dir: ./build/variation-import-guard
 
   wordpress-runtime:
-    name: WordPress and WooCommerce smoke test
+    name: WordPress ${{ matrix.wordpress }} and WooCommerce smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['6.8.3', '7.2']
     services:
       database:
         image: mariadb:10.11
@@ -87,13 +91,14 @@ jobs:
       - name: Install WordPress and WooCommerce
         env:
           VIG_DB_PORT: ${{ job.services.database.ports['3306'] }}
+          VIG_WORDPRESS_VERSION: ${{ matrix.wordpress }}
         run: |
           set -euo pipefail
           site="$RUNNER_TEMP/vig-wordpress"
           private="$RUNNER_TEMP/vig-private"
           mkdir -p "$site"
           mkdir -m 700 "$private"
-          wp --path="$site" core download --version=6.8.3 --locale=en_US
+          wp --path="$site" core download --version="$VIG_WORDPRESS_VERSION" --locale=en_US
           wp --path="$site" config create --dbname=wordpress --dbuser=wordpress --dbpass=wordpress-smoke --dbhost="127.0.0.1:$VIG_DB_PORT"
           wp --path="$site" config set WP_TEMP_DIR "$private"
           wp --path="$site" config set WP_DEBUG true --raw
