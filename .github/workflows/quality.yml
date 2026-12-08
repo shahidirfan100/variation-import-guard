@@ -60,7 +60,7 @@ jobs:
       database:
         image: mariadb:10.11
         env:
-          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          MARIADB_ROOT_PASSWORD: wordpress-smoke-root
           MARIADB_DATABASE: wordpress
           MARIADB_USER: wordpress
           MARIADB_PASSWORD: wordpress-smoke
@@ -101,13 +101,15 @@ jobs:
           wp --path="$site" config set WP_DEBUG_DISPLAY false --raw
           wp --path="$site" config set DISABLE_WP_CRON true --raw
           wp --path="$site" core install --url="$VIG_TEST_ORIGIN" --title="Demo Store" --admin_user=demo-admin --admin_password="$VIG_TEST_PASSWORD" --admin_email=shop@example.test --skip-email
-          wp --path="$site" plugin install woocommerce --version=10.0.4 --activate
           plugin="$site/wp-content/plugins/variation-import-guard"
           mkdir -p "$plugin/assets/css" "$site/wp-content/uploads"
           cp variation-import-guard.php readme.txt uninstall.php "$plugin/"
           cp -R includes "$plugin/"
           cp assets/css/admin.css "$plugin/assets/css/"
           wp --path="$site" plugin activate variation-import-guard
+          wp --path="$site" plugin is-active variation-import-guard
+          wp --path="$site" plugin install woocommerce --version=10.0.4 --activate
+          wp --path="$site" plugin is-active woocommerce
 
       - name: Exercise the admin workflow and native importer
         run: |
