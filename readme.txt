@@ -4,7 +4,7 @@ Tags: woocommerce, product-import, csv, product-variations, validation
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ The checker never creates, updates, or deletes products. It writes a new correct
 * Move parent rows before variation rows in the corrected download.
 * Trim mapped cells only when you opt in.
 * Optionally compare product SKUs and parent types with the current store.
-* Keep working files in a protected temporary folder and remove them after 24 hours.
+* Keep working files outside known web roots. Downloads expire after 24 hours and scheduled cleanup removes expired files.
 
 == Installation ==
 
@@ -49,7 +49,7 @@ No. It validates the uploaded file and prepares two downloads. Use WooCommerce's
 
 = Which files can I check? =
 
-CSV files up to 8 MB and 15,000 data rows. UTF-8 (with or without BOM) and Windows-1252/Latin-1 supplier files are supported. Save UTF-16 files as UTF-8 before uploading.
+CSV files up to 8 MB, 15,000 data rows, and 256 columns. UTF-8 (with or without BOM) and Windows-1252/Latin-1 supplier files are supported. Save UTF-16 files as UTF-8 before uploading.
 
 = What does the corrected CSV change? =
 
@@ -61,7 +61,7 @@ No. It reads matching product SKUs and parent product types. It does not create 
 
 = How long are uploaded files kept? =
 
-The source file is removed after the preflight finishes. The corrected file and row report stay in a protected temporary folder for up to 24 hours so you can download them.
+The staged file is removed after processing. Results are available to the account that ran the check for 24 hours. Expired working files are removed by scheduled cleanup or when an authorized user opens the tool.
 
 = Can I import the corrected file immediately? =
 
@@ -69,9 +69,16 @@ Review every reported error and warning first. A clean CSV check does not confir
 
 == Privacy ==
 
-The plugin does not send file contents or store data to an external service. CSV content is processed on your WordPress server. The uploaded source file is removed after processing; output files expire after 24 hours.
+The plugin does not send file contents or store data to an external service. CSV content is processed on your WordPress server. The uploaded source file is removed after processing. Download access expires after 24 hours.
 
 == Changelog ==
+
+= 1.0.3 =
+* Honor unmapped optional fields and keep matching case-sensitive when trimming whitespace.
+* Preserve native attribute groups, recognize variation type flags and parent-managed stock, and improve CSV encoding and spool handling.
+* Keep uploads outside known web roots and prevent overlapping submissions from sharing working files.
+* Improve dashboard spacing, form labels, keyboard focus, and narrow-screen results.
+* Declare WooCommerce HPOS compatibility at the correct initialization hook.
 
 = 1.0.2 =
 * Prefix formula-like cells in both CSV downloads to prevent spreadsheet formula execution.

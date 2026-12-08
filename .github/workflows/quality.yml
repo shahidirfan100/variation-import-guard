@@ -51,3 +51,88 @@ jobs:
         uses: wordpress/plugin-check-action@v1
         with:
           build-dir: ./build/variation-import-guard
+
+  wordpress-runtime:
+    name: WordPress and WooCommerce smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      database:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: wordpress-smoke-root
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: wordpress-smoke
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      VIG_TEST_ORIGIN: http://127.0.0.1:8732
+      VIG_TEST_PASSWORD: Variation-Guard-Local-Smoke-Test-28!
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP and WP-CLI
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, fileinfo, iconv, mbstring, mysqli, zip
+          tools: wp-cli
+          coverage: none
+
+      - name: Install WordPress and WooCommerce
+        env:
+          VIG_DB_PORT: ${{ job.services.database.ports['3306'] }}
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/vig-wordpress"
+          private="$RUNNER_TEMP/vig-private"
+          mkdir -p "$site"
+          mkdir -m 700 "$private"
+          wp --path="$site" core download --version=6.8.3 --locale=en_US
+          wp --path="$site" config create --dbname=wordpress --dbuser=wordpress --dbpass=wordpress-smoke --dbhost="127.0.0.1:$VIG_DB_PORT"
+          wp --path="$site" config set WP_TEMP_DIR "$private"
+          wp --path="$site" config set WP_DEBUG true --raw
+          wp --path="$site" config set WP_DEBUG_LOG true --raw
+          wp --path="$site" config set WP_DEBUG_DISPLAY false --raw
+          wp --path="$site" config set DISABLE_WP_CRON true --raw
+          wp --path="$site" core install --url="$VIG_TEST_ORIGIN" --title="Demo Store" --admin_user=demo-admin --admin_password="$VIG_TEST_PASSWORD" --admin_email=shop@example.test --skip-email
+          plugin="$site/wp-content/plugins/variation-import-guard"
+          mkdir -p "$plugin/assets/css" "$site/wp-content/uploads"
+          cp variation-import-guard.php readme.txt uninstall.php "$plugin/"
+          cp -R includes "$plugin/"
+          cp assets/css/admin.css "$plugin/assets/css/"
+          wp --path="$site" plugin activate variation-import-guard
+          wp --path="$site" plugin is-active variation-import-guard
+          wp --path="$site" plugin install woocommerce --version=10.0.4 --activate
+          wp --path="$site" plugin is-active woocommerce
+
+      - name: Exercise the admin workflow and native importer
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/vig-wordpress"
+          export VIG_CORRECTED_CSV="$site/wp-content/uploads/vig-smoke-corrected.csv"
+          VIG_CATALOG_STAGE=seed wp --path="$site" eval-file tests/woocommerce-smoke.php
+          php -d upload_max_filesize=8M -d post_max_size=10M -S "${VIG_TEST_ORIGIN#http://}" -t "$site" > "$RUNNER_TEMP/vig-php.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 --output /dev/null "$VIG_TEST_ORIGIN/wp-login.php"
+          python3 tests/wordpress-smoke.py
+          wp --path="$site" eval-file tests/woocommerce-smoke.php
+          if [[ -f "$site/wp-content/debug.log" ]] && grep -Ei 'FeaturesController::declare_compatibility|PHP (Fatal|Parse) error' "$site/wp-content/debug.log"; then
+            exit 1
+          fi
+
+      - name: Print runtime diagnostics
+        if: failure()
+        run: |
+          if [[ -f "$RUNNER_TEMP/vig-php.log" ]]; then
+            sed -E 's/\?[^ ]*/?[redacted]/g' "$RUNNER_TEMP/vig-php.log" | tail -50
+          fi
+          if [[ -f "$RUNNER_TEMP/vig-wordpress/wp-content/debug.log" ]]; then
+            tail -25 "$RUNNER_TEMP/vig-wordpress/wp-content/debug.log"
+          fi

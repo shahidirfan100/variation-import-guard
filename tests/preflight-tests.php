@@ -242,6 +242,82 @@ try {
 	$error = VariationImportGuard\CSV_Preflight::inspect_headers( $source );
 	assert_true( $error instanceof WP_Error, 'Rejects unsupported UTF-16 with an actionable message.' );
 
+	// Optional mappings honor an explicit empty selection and keep the supplier columns.
+	$source = $root . DIRECTORY_SEPARATOR . 'optional-mapping.csv';
+	write_csv( $source, array(
+		array( 'Type', 'SKU', 'Parent', 'Color', 'price', 'qty' ),
+		array( 'variable', 'P-4', '', 'Blue', '', '' ),
+		array( 'variation', 'V-4', 'P-4', 'Blue', 'call for price', 'in stock' ),
+	) );
+	list( $summary, $fixed ) = run_job( $root, $source, str_repeat( 'n', 48 ), array( 'mapping' => array( 'price' => '', 'stock' => '' ) ) );
+	$rows = read_csv( $fixed );
+	assert_true( 0 === $summary['errors'] && array( 'price', 'qty' ) === array_slice( $rows[0], -2 ), 'Leaves explicitly unmapped supplier columns unchanged and skips their checks.' );
+	list( $error, $fixed ) = run_job( $root, $source, str_repeat( 'o', 48 ), array( 'mapping' => array( 'sku' => 99 ) ) );
+	assert_true( $error instanceof WP_Error && ! file_exists( $fixed ), 'Rejects an invalid explicit mapping before writing outputs.' );
+
+	// Native attribute flags share the same number as names and values.
+	$source = $root . DIRECTORY_SEPARATOR . 'native-attributes.csv';
+	write_csv( $source, array(
+		array( 'Type', 'SKU', 'Parent', 'Color', 'Attribute 3 name', 'Attribute 3 value(s)', 'Attribute 3 visible', 'Attribute 3 global', 'Attribute 3 default', 'Stock', 'Regular price' ),
+		array( 'variable', 'P-5', '', 'Blue', 'Size', 'M, L', '1', '1', 'M', '', '' ),
+		array( 'variation, virtual', 'V-5', 'P-5', 'Blue', 'Size', 'M', '1', '1', '', 'parent', '12.00' ),
+	) );
+	list( $summary, $fixed ) = run_job( $root, $source, str_repeat( 'p', 48 ) );
+	$rows = read_csv( $fixed );
+	assert_true( 0 === $summary['errors'] && 'variation, virtual' === $rows[2][0], 'Accepts valid type flags and inherited variation stock.' );
+	assert_true( array( 'Attribute 1 name', 'Attribute 1 value(s)', 'Attribute 3 name', 'Attribute 3 value(s)', 'Attribute 3 visible', 'Attribute 3 global', 'Attribute 3 default' ) === array_slice( $rows[0], 3, 7 ), 'Keeps sparse native groups and generates a separate generic attribute.' );
+	assert_true( array( 'Size', 'M, L', '1', '1', 'M' ) === array_slice( $rows[1], 5, 5 ), 'Retains native attribute metadata and values.' );
+
+	// Whitespace repair still distinguishes upper- and lowercase identifiers.
+	$source = $root . DIRECTORY_SEPARATOR . 'case-sensitive.csv';
+	write_csv( $source, array(
+		array( 'Type', 'SKU', 'Parent', 'Color', 'Regular price' ),
+		array( 'variable', ' Parent-X ', '', 'Blue', '' ),
+		array( 'variation', ' child ', ' parent-x ', 'Blue', '10.00' ),
+	) );
+	list( $summary, $fixed, $report ) = run_job( $root, $source, str_repeat( 'q', 48 ), array( 'normalize' => true ) );
+	$rows = read_csv( $fixed );
+	assert_true( 'Parent-X' === $rows[1][1] && 'parent-x' === $rows[2][2] && in_array( 'missing_parent', read_codes( $report ), true ), 'Trims cell edges while preserving case-sensitive relationship checks.' );
+
+	// Multiple repairs to a single variation count as one repaired row.
+	assert_true( 1 === run_job( $root, $root . DIRECTORY_SEPARATOR . 'parent-id.csv', str_repeat( 'r', 48 ) )[0]['repairable_rows'], 'Counts an ID rewrite and reorder on the same row once.' );
+
+	// Short records stay short when an unrelated row has extra cells.
+	$source = $root . DIRECTORY_SEPARATOR . 'ragged.csv';
+	write_csv( $source, array(
+		array( 'Type', 'SKU', 'Parent' ),
+		array( 'simple', 'regular', '' ),
+		array( 'simple', 'extra', '', 'keep me' ),
+	) );
+	list( $summary, $fixed ) = run_job( $root, $source, str_repeat( 's', 48 ) );
+	$rows = read_csv( $fixed );
+	assert_true( 3 === count( $rows[1] ) && 'keep me' === $rows[2][3], 'Preserves extra cells without padding every other row.' );
+	write_csv( $source, array( array( 'Type', 'SKU', 'Parent' ), array_fill( 0, 257, 'cell' ) ) );
+	list( $error, $fixed ) = run_job( $root, $source, str_repeat( 't', 48 ) );
+	assert_true( $error instanceof WP_Error && ! file_exists( $fixed ), 'Rejects a record wider than the source column limit before creating outputs.' );
+
+	// A BOM before a quoted header and a later UTF-8 character are decoded together.
+	$source = $root . DIRECTORY_SEPARATOR . 'bom-quoted.csv';
+	file_put_contents( $source, "\xEF\xBB\xBF\"Type\",SKU,Parent,Name\nsimple,V-6,," . str_repeat( 'A', 65536 ) . "Caf\xC3\xA9\n" );
+	$inspection = VariationImportGuard\CSV_Preflight::inspect_headers( $source );
+	assert_true( 'Type' === $inspection['headers'][0] && 'UTF-8' === $inspection['encoding'], 'Strips the BOM before reading a quoted first heading.' );
+	list( $summary, $fixed ) = run_job( $root, $source, str_repeat( 'u', 48 ) );
+	assert_true( "Caf\xC3\xA9" === substr( read_csv( $fixed )[1][3], -5 ), 'Preserves valid UTF-8 after the header sample.' );
+	file_put_contents( $source, "Type,SKU,Parent,Name\nsimple,V-6,," . str_repeat( 'A', 65536 ) . "Caf\xE9\n" );
+	list( $summary, $fixed ) = run_job( $root, $source, str_repeat( 'v', 48 ) );
+	assert_true( "Caf\xC3\xA9" === substr( read_csv( $fixed )[1][3], -5 ), 'Converts Windows-1252 detected past the first 64 KiB.' );
+
+	// One parent referenced by SKU or ID shares the same combination identity.
+	$source = $root . DIRECTORY_SEPARATOR . 'parent-alias.csv';
+	write_csv( $source, array(
+		array( 'Type', 'ID', 'SKU', 'Parent', 'Color', 'Regular price' ),
+		array( 'variable', '55', 'P-55', '', 'Blue', '' ),
+		array( 'variation', '', 'V-55A', 'P-55', 'Blue', '12.00' ),
+		array( 'variation', '', 'V-55B', 'id:55', 'Blue', '12.00' ),
+	) );
+	list( $summary, $fixed, $report ) = run_job( $root, $source, str_repeat( 'w', 48 ) );
+	assert_true( in_array( 'duplicate_variation_combination', read_codes( $report ), true ), 'Detects one combination shared by SKU and ID references to the same parent.' );
+
 	fwrite( STDOUT, 'PASS: ' . $passed . " assertions\n" );
 } finally {
 	$items = glob( $root . DIRECTORY_SEPARATOR . '*' );

@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class CSV_Preflight {
 	const MAX_BYTES = 8388608;
 	const MAX_ROWS  = 15000;
+	const MAX_COLUMNS = 256;
 	// A CSV row cannot be larger than the complete 8 MB upload limit.
 	const MAX_RECORD_BYTES = 8388608;
 
@@ -32,16 +33,19 @@ final class CSV_Preflight {
 		if ( false === $handle ) {
 			return new \WP_Error( 'variation_import_guard_open', __( 'The uploaded file could not be opened.', 'variation-import-guard' ) );
 		}
+		self::seek_header( $handle );
 		$delimiter = self::detect_delimiter( $handle );
 		$headers = self::read_csv_row( $handle, $delimiter );
 		fclose( $handle );
 		if ( false === $headers || empty( $headers ) ) {
 			return new \WP_Error( 'variation_import_guard_header', __( 'The file has no readable header row.', 'variation-import-guard' ) );
 		}
+		if ( count( $headers ) > self::MAX_COLUMNS ) {
+			return self::column_limit_error();
+		}
 		$headers = array_map( static function ( $value ) use ( $encoding ) {
 			return self::convert_to_utf8( (string) $value, $encoding );
 		}, $headers );
-		$headers[0] = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $headers[0] );
 		return array( 'headers' => $headers, 'mapping' => self::map_columns( $headers, array() ), 'encoding' => $encoding, 'delimiter' => self::delimiter_name( $delimiter ) );
 	}
 
@@ -68,17 +72,28 @@ final class CSV_Preflight {
 			return new \WP_Error( 'variation_import_guard_open', __( 'The uploaded file could not be opened.', 'variation-import-guard' ) );
 		}
 
+		self::seek_header( $source );
 		$delimiter = self::detect_delimiter( $source );
 		$header    = self::read_csv_row( $source, $delimiter );
 		if ( false === $header || empty( $header ) ) {
 			fclose( $source );
 			return new \WP_Error( 'variation_import_guard_header', __( 'The file has no readable header row.', 'variation-import-guard' ) );
 		}
+		if ( count( $header ) > self::MAX_COLUMNS ) {
+			fclose( $source );
+			return self::column_limit_error();
+		}
 		$header = array_map( static function ( $value ) use ( $encoding ) {
 			return self::convert_to_utf8( (string) $value, $encoding );
 		}, $header );
-		$header[0] = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $header[0] );
-		$mapping   = self::map_columns( $header, isset( $options['mapping'] ) ? $options['mapping'] : array() );
+		$overrides = isset( $options['mapping'] ) ? $options['mapping'] : array();
+		foreach ( $overrides as $column ) {
+			if ( '' !== $column && ( ( ! is_int( $column ) && ( ! is_string( $column ) || ! ctype_digit( $column ) ) ) || ! isset( $header[ (int) $column ] ) ) ) {
+				fclose( $source );
+				return new \WP_Error( 'variation_import_guard_mapping', __( 'A mapped column is no longer available. Review the column mapping and try again.', 'variation-import-guard' ) );
+			}
+		}
+		$mapping   = self::map_columns( $header, $overrides );
 		if ( false === $mapping['type'] || false === $mapping['sku'] || false === $mapping['parent'] ) {
 			fclose( $source );
 			return new \WP_Error( 'variation_import_guard_mapping', __( 'Map the product type, SKU, and parent columns before running the check.', 'variation-import-guard' ) );
@@ -93,17 +108,22 @@ final class CSV_Preflight {
 
 		$normalize  = ! empty( $options['normalize'] );
 		$catalog_on = ! empty( $options['catalog_check'] ) && function_exists( 'wc_get_product' );
+		$check_price = ! isset( $overrides['price'] ) || '' !== $overrides['price'];
 		$scan_rows  = 0;
 		$max_columns = count( $header );
 		while ( false !== ( $scan_row = self::read_csv_row( $source, $delimiter ) ) ) {
 			++$scan_rows;
 			$max_columns = max( $max_columns, count( $scan_row ) );
+			if ( $max_columns > self::MAX_COLUMNS ) {
+				fclose( $source );
+				return self::column_limit_error();
+			}
 			if ( $scan_rows > self::MAX_ROWS ) {
 				fclose( $source );
 				return new \WP_Error( 'variation_import_guard_row_limit', __( 'This file has more than 15,000 data rows. Split it into smaller CSV files and run the check again.', 'variation-import-guard' ) );
 			}
 		}
-		rewind( $source );
+		self::seek_header( $source );
 		self::read_csv_row( $source, $delimiter );
 		$token      = isset( $options['token'] ) ? $options['token'] : self::random_token();
 		$base       = dirname( $fixed_path );
@@ -164,7 +184,6 @@ final class CSV_Preflight {
 		$sku_first     = array();
 		$all_skus      = array();
 		$parent_refs   = array();
-		$parent_id_repairs = array();
 		$row_number    = 1;
 		$attribute_sets = $mapping['attributes'];
 
@@ -185,7 +204,8 @@ final class CSV_Preflight {
 			}, $row );
 			$row = array_pad( $row, count( $header ), '' );
 			$type = self::cell( $row, $mapping['type'], $normalize );
-			$type = self::normalize_type( $type );
+			$type_parts = explode( ', ', self::normalize_type( $type ) );
+			$type = array_shift( $type_parts );
 			$sku  = self::cell( $row, $mapping['sku'], $normalize );
 			$parent = self::cell( $row, $mapping['parent'], $normalize );
 			$id = self::cell( $row, $mapping['id'], $normalize );
@@ -195,7 +215,7 @@ final class CSV_Preflight {
 			$stock = self::cell( $row, $mapping['stock'], $normalize );
 			if ( '' === trim( self::cell( $row, $mapping['type'], false ) ) ) {
 				$issue_writer( $row_number, 'error', 'missing_type', __( 'Every product row needs a mapped product type.', 'variation-import-guard' ) );
-			} elseif ( ! in_array( $type, array( 'simple', 'variable', 'variation', 'grouped', 'external', 'virtual', 'downloadable' ), true ) ) {
+			} elseif ( ! in_array( $type, array( 'simple', 'variable', 'variation', 'grouped', 'external', 'virtual', 'downloadable' ), true ) || array_diff( $type_parts, array( 'virtual', 'downloadable' ) ) ) {
 				$issue_writer( $row_number, 'error', 'invalid_type', __( 'This product type is not recognized. Use a WooCommerce product type or supported supplier alias.', 'variation-import-guard' ) );
 			}
 			if ( '' !== trim( $parent ) && 'variation' !== $type ) {
@@ -220,20 +240,22 @@ final class CSV_Preflight {
 				if ( '' === trim( $sku ) ) {
 					$issue_writer( $row_number, 'error', 'missing_variation_sku', __( 'Variation rows need a unique SKU.', 'variation-import-guard' ) );
 				}
-				if ( '' === $price ) {
-					$issue_writer( $row_number, 'error', 'missing_price', __( 'Variation rows need a regular price.', 'variation-import-guard' ) );
-				} elseif ( ! is_numeric( $price ) || (float) $price < 0 ) {
-					$issue_writer( $row_number, 'error', 'invalid_price', __( 'The variation price must be a number zero or greater.', 'variation-import-guard' ) );
+				if ( $check_price ) {
+					if ( '' === $price ) {
+						$issue_writer( $row_number, 'error', 'missing_price', __( 'Variation rows need a regular price.', 'variation-import-guard' ) );
+					} elseif ( ! is_numeric( $price ) || ! is_finite( (float) $price ) || (float) $price < 0 ) {
+						$issue_writer( $row_number, 'error', 'invalid_price', __( 'The variation price must be a number zero or greater.', 'variation-import-guard' ) );
+					}
 				}
-				if ( '' !== $stock && ( ! preg_match( '/^\d+$/', $stock ) ) ) {
-					$issue_writer( $row_number, 'error', 'invalid_stock', __( 'Stock quantity must be a whole number zero or greater.', 'variation-import-guard' ) );
+				if ( '' !== $stock && 'parent' !== $stock && ! preg_match( '/^\d+$/D', $stock ) ) {
+					$issue_writer( $row_number, 'error', 'invalid_stock', __( 'Variation stock must be a nonnegative whole number or "parent".', 'variation-import-guard' ) );
 				}
 				if ( '' === trim( $parent ) ) {
 					$issue_writer( $row_number, 'error', 'missing_parent', __( 'Variation row has no parent identifier.', 'variation-import-guard' ) );
 				}
-				$meta = array( 'row' => $row_number, 'sku' => $sku, 'parent' => $parent, 'type' => $type, 'attributes' => $attributes, 'parent_key' => self::identifier_key( $parent, $normalize ) );
-				$metadata_line = wp_json_encode( $meta, JSON_INVALID_UTF8_SUBSTITUTE ) . "\n";
-				if ( strlen( $metadata_line ) !== fwrite( $metadata, $metadata_line ) ) {
+				$meta = array( 'row' => $row_number, 'parent' => $parent, 'attributes' => $attributes );
+				$encoded = wp_json_encode( $meta, JSON_INVALID_UTF8_SUBSTITUTE );
+				if ( false === $encoded || strlen( $encoded ) + 1 !== fwrite( $metadata, $encoded . "\n" ) ) {
 					$write_failed = true;
 				}
 				$row = self::make_output_row( $row, $output_layout, $normalize );
@@ -244,15 +266,13 @@ final class CSV_Preflight {
 					$parent_data = array( 'row' => $row_number, 'type' => $type, 'attributes' => $attributes, 'sku' => $sku );
 					if ( '' !== trim( $sku ) ) {
 						$key = self::identifier_key( $sku, $normalize );
-					if ( ! isset( $parents[ $key ] ) ) {
-						$parents[ $key ] = $parent_data;
-					}
+						if ( ! isset( $parents[ $key ] ) ) {
+							$parents[ $key ] = $parent_data;
+						}
 					}
 					if ( '' !== trim( $id ) && preg_match( '/^\d+$/', trim( $id ) ) ) {
 						$parents[ 'id:' . trim( $id ) ] = $parent_data;
 					}
-				} elseif ( 'variation' === $type ) {
-					// Type is explicitly variation even if the parent column is empty.
 				}
 				$row = self::make_output_row( $row, $output_layout, $normalize );
 				$write_csv( $output, $row );
@@ -288,29 +308,34 @@ final class CSV_Preflight {
 		}
 
 		$seen_combinations = array();
-		while ( false !== ( $line = fgets( $metadata, self::MAX_RECORD_BYTES ) ) ) {
+		$variations_read = 0;
+		while ( false !== ( $line = fgets( $metadata ) ) ) {
 			$data = json_decode( $line, true );
-			if ( ! is_array( $data ) ) {
-				continue;
+			$row  = fgetcsv( $variation_file, 0, ',', '"', '' );
+			if ( ! is_array( $data ) || false === $row ) {
+				break;
 			}
-			$parent_key = $data['parent_key'];
+			++$variations_read;
+			$parent_key = self::identifier_key( $data['parent'], $normalize );
+			$parent_id_repair = null;
+			$repairable = false;
 			$parent_data = isset( $parents[ $parent_key ] ) ? $parents[ $parent_key ] : false;
 			if ( ! $parent_data && $catalog_on && isset( $catalog[ $parent_key ] ) ) {
 				$parent_data = $catalog[ $parent_key ];
 			}
 			if ( ! $parent_data && preg_match( '/^\d+$/', $data['parent'] ) && isset( $parents[ 'id:' . $data['parent'] ] ) ) {
 				$parent_data = $parents[ 'id:' . $data['parent'] ];
-				$parent_id_repairs[ $data['row'] ] = 'id:' . $data['parent'];
+				$parent_id_repair = 'id:' . $data['parent'];
 				// translators: %s: numeric product ID used as the parent reference.
 				$issue_writer( $data['row'], 'notice', 'parent_id_prefix', sprintf( __( 'The parent ID was rewritten as "id:%s", the format WooCommerce expects.', 'variation-import-guard' ), $data['parent'] ) );
-				++$summary['repairable_rows'];
+				$repairable = true;
 			}
 			if ( ! $parent_data && $catalog_on && preg_match( '/^\d+$/', $data['parent'] ) && isset( $catalog[ 'id:' . $data['parent'] ] ) ) {
 				$parent_data = $catalog[ 'id:' . $data['parent'] ];
-				$parent_id_repairs[ $data['row'] ] = 'id:' . $data['parent'];
+				$parent_id_repair = 'id:' . $data['parent'];
 				// translators: %s: numeric product ID used as the parent reference.
 				$issue_writer( $data['row'], 'notice', 'parent_id_prefix', sprintf( __( 'The parent ID was rewritten as "id:%s", the format WooCommerce expects.', 'variation-import-guard' ), $data['parent'] ) );
-				++$summary['repairable_rows'];
+				$repairable = true;
 			}
 			if ( ! $parent_data ) {
 				++$summary['orphan_rows'];
@@ -322,7 +347,7 @@ final class CSV_Preflight {
 				if ( ! empty( $parent_data['row'] ) && $parent_data['row'] > $data['row'] ) {
 					// translators: %d: CSV row number containing the variable parent.
 					$issue_writer( $data['row'], 'warning', 'parent_after_variation', sprintf( __( 'The parent row is row %d, after this variation. The corrected file moves parent rows first.', 'variation-import-guard' ), $parent_data['row'] ) );
-					++$summary['repairable_rows'];
+					$repairable = true;
 				}
 				if ( 'variable' !== $parent_data['type'] ) {
 					$issue_writer( $data['row'], 'error', 'parent_not_variable', __( 'The referenced parent is not marked as a variable product.', 'variation-import-guard' ) );
@@ -335,28 +360,29 @@ final class CSV_Preflight {
 			}
 			$combination_values = array();
 			foreach ( $data['attributes'] as $attribute_key => $attribute_value ) {
-				$combination_values[] = $attribute_key . '=' . self::identifier_key( $attribute_value['value'], $normalize );
+				$combination_values[ $attribute_key ] = self::identifier_key( $attribute_value['value'], $normalize );
 			}
-			sort( $combination_values, SORT_STRING );
-			$combination_key = $data['parent_key'] . '|' . implode( '|', $combination_values );
+			ksort( $combination_values, SORT_STRING );
+			$parent_identity = $parent_data ? ( ! empty( $parent_data['row'] ) ? array( 'row', $parent_data['row'] ) : array( 'id', $parent_data['id'] ) ) : array( 'reference', $parent_key );
+			$combination_key = hash( 'sha256', wp_json_encode( array( $parent_identity, $combination_values ), JSON_INVALID_UTF8_SUBSTITUTE ) );
 			if ( isset( $seen_combinations[ $combination_key ] ) ) {
 				// translators: %d: CSV row number with the same parent and attribute combination.
 				$issue_writer( $data['row'], 'error', 'duplicate_variation_combination', sprintf( __( 'This attribute combination already appears on row %d.', 'variation-import-guard' ), $seen_combinations[ $combination_key ] ) );
 			} else {
 				$seen_combinations[ $combination_key ] = $data['row'];
 			}
-		}
-		rewind( $metadata );
-		while ( false !== ( $line = fgets( $metadata, self::MAX_RECORD_BYTES ) ) ) {
-			$data = json_decode( $line, true );
-			$row = self::read_csv_row( $variation_file, ',' );
-			if ( false === $row ) {
-				break;
+			if ( $repairable ) {
+				++$summary['repairable_rows'];
 			}
-			if ( is_array( $data ) && isset( $parent_id_repairs[ $data['row'] ], $output_layout['source_to_output'][ $mapping['parent'] ] ) ) {
-				$row[ $output_layout['source_to_output'][ $mapping['parent'] ] ] = $parent_id_repairs[ $data['row'] ];
+			if ( null !== $parent_id_repair ) {
+				$row[ $output_layout['source_to_output'][ $mapping['parent'] ] ] = $parent_id_repair;
 			}
 			$write_csv( $output, $row );
+		}
+		if ( $variations_read !== $summary['variations'] || ! feof( $metadata ) || false !== fgetcsv( $variation_file, 0, ',', '"', '' ) || ! feof( $variation_file ) ) {
+			self::close_many( array( $output, $metadata, $variation_file, $report ) );
+			self::delete_many( array( $fixed_path, $report_path, $variation_path, $metadata_path ) );
+			return new \WP_Error( 'variation_import_guard_spool', __( 'The temporary CSV could not be read back.', 'variation-import-guard' ) );
 		}
 		if ( ! self::close_many( array( $output, $metadata, $variation_file, $report ) ) ) {
 			$write_failed = true;
@@ -380,10 +406,24 @@ final class CSV_Preflight {
 		return $summary;
 	}
 
+	/** Skip the UTF-8 BOM before parsing the first CSV field. */
+	private static function seek_header( $handle ) {
+		rewind( $handle );
+		if ( "\xEF\xBB\xBF" !== fread( $handle, 3 ) ) {
+			rewind( $handle );
+		}
+	}
+
+	/** Report the supported source column count. */
+	private static function column_limit_error() {
+		return new \WP_Error( 'variation_import_guard_column_limit', __( 'This CSV has more than 256 columns. Remove unused columns or split the file before checking it.', 'variation-import-guard' ) );
+	}
+
 	/** Detect CSV delimiter from a short sample. */
 	private static function detect_delimiter( $handle ) {
+		$offset = ftell( $handle );
 		$line = fgets( $handle, 65536 );
-		rewind( $handle );
+		fseek( $handle, $offset );
 		$candidates = array( ',', ';', "\t", '|' );
 		$best = ',';
 		$max = 1;
@@ -399,11 +439,11 @@ final class CSV_Preflight {
 
 	/** Detect UTF-8, UTF-8 with BOM, Windows-1252/Latin-1, or unsupported UTF-16. */
 	private static function detect_encoding( $path ) {
-		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file -- The sample is capped at 64 KB.
+		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file -- Inspect the complete bounded upload, including characters after the header.
 		if ( false === $handle ) {
 			return 'UTF-8';
 		}
-		$sample = fread( $handle, 65536 );
+		$sample = (string) stream_get_contents( $handle, self::MAX_BYTES );
 		fclose( $handle );
 		if ( false !== strpos( $sample, "\0" ) ) {
 			return 'UTF-16';
@@ -484,8 +524,8 @@ final class CSV_Preflight {
 			$normalized[ self::header_key( $header ) ] = $index;
 		}
 		foreach ( $aliases as $role => $names ) {
-			if ( isset( $overrides[ $role ] ) && is_numeric( $overrides[ $role ] ) && isset( $headers[ (int) $overrides[ $role ] ] ) ) {
-				$map[ $role ] = (int) $overrides[ $role ];
+			if ( array_key_exists( $role, $overrides ) ) {
+				$map[ $role ] = '' === $overrides[ $role ] ? false : (int) $overrides[ $role ];
 				continue;
 			}
 			foreach ( $names as $name ) {
@@ -496,15 +536,16 @@ final class CSV_Preflight {
 			}
 		}
 		$attribute_groups = array();
+		$generic_groups = array();
 		$generic = array( 'color', 'colour', 'size', 'material', 'fit', 'style', 'pattern', 'finish', 'capacity', 'flavor', 'scent' );
 		foreach ( $headers as $index => $header ) {
 			$key = self::header_key( $header );
-			if ( preg_match( '/^attribute(\d+)(name|values?|visible|global)$/', $key, $match ) ) {
+			if ( preg_match( '/^attribute(\d+)(name|values?|visible|global|default)$/', $key, $match ) ) {
 				$number = (int) $match[1];
 				$part = rtrim( $match[2], 's' );
 				if ( ! isset( $attribute_groups[ $number ] ) ) {
 					// translators: %d: one-based WooCommerce attribute number.
-					$attribute_groups[ $number ] = array( 'name_index' => false, 'value_index' => false, 'label' => sprintf( __( 'Attribute %d', 'variation-import-guard' ), $number ) );
+					$attribute_groups[ $number ] = array( 'number' => $number, 'name_index' => false, 'value_index' => false, 'label' => sprintf( __( 'Attribute %d', 'variation-import-guard' ), $number ) );
 				}
 				if ( 'name' === $part ) {
 					$attribute_groups[ $number ]['name_index'] = $index;
@@ -512,10 +553,18 @@ final class CSV_Preflight {
 					$attribute_groups[ $number ]['value_index'] = $index;
 				}
 			} elseif ( in_array( $key, $generic, true ) ) {
-				$attribute_groups[ 100 + $index ] = array( 'name_index' => false, 'value_index' => $index, 'label' => ucwords( (string) $header ), 'generic' => true );
+				$generic_groups[] = array( 'name_index' => false, 'value_index' => $index, 'label' => ucwords( (string) $header ), 'generic' => true );
 			}
 		}
 		ksort( $attribute_groups );
+		$number = 1;
+		foreach ( $generic_groups as $group ) {
+			while ( isset( $attribute_groups[ $number ] ) ) {
+				++$number;
+			}
+			$group['number'] = $number;
+			$attribute_groups[ $number ] = $group;
+		}
 		foreach ( $attribute_groups as $group ) {
 			if ( false !== $group['value_index'] ) {
 				$map['attributes'][] = $group;
@@ -534,14 +583,14 @@ final class CSV_Preflight {
 			}
 		}
 		$generic = array();
-		foreach ( $mapping['attributes'] as $attribute_number => $attribute ) {
+		foreach ( $mapping['attributes'] as $attribute ) {
 			if ( ! empty( $attribute['generic'] ) ) {
-				$generic[ $attribute['value_index'] ] = array( 'number' => $attribute_number + 1, 'label' => $attribute['label'] );
+				$generic[ $attribute['value_index'] ] = array( 'number' => $attribute['number'], 'label' => $attribute['label'] );
 			} else {
 				if ( false !== $attribute['name_index'] ) {
-					$rename[ $attribute['name_index'] ] = sprintf( 'Attribute %d name', $attribute_number + 1 );
+					$rename[ $attribute['name_index'] ] = sprintf( 'Attribute %d name', $attribute['number'] );
 				}
-				$rename[ $attribute['value_index'] ] = sprintf( 'Attribute %d value(s)', $attribute_number + 1 );
+				$rename[ $attribute['value_index'] ] = sprintf( 'Attribute %d value(s)', $attribute['number'] );
 			}
 		}
 		$headers_out = array();
@@ -567,7 +616,7 @@ final class CSV_Preflight {
 				$source_to_output[ $operation['index'] ] = $output_index;
 			}
 		}
-		return array( 'headers' => $headers_out, 'operations' => $operations, 'source_header_count' => count( $headers ), 'max_source_columns' => $max_columns, 'source_to_output' => $source_to_output, 'type_source_index' => $mapping['type'] );
+		return array( 'headers' => $headers_out, 'operations' => $operations, 'source_header_count' => count( $headers ), 'source_to_output' => $source_to_output, 'type_source_index' => $mapping['type'] );
 	}
 
 	/** Make one output row, applying only explicitly requested whitespace normalization. */
@@ -586,7 +635,7 @@ final class CSV_Preflight {
 				$result[] = $value;
 			}
 		}
-		for ( $index = $layout['source_header_count']; $index < $layout['max_source_columns']; ++$index ) {
+		for ( $index = $layout['source_header_count']; $index < count( $row ); ++$index ) {
 			$result[] = isset( $row[ $index ] ) ? (string) $row[ $index ] : '';
 		}
 		return $result;
@@ -601,7 +650,7 @@ final class CSV_Preflight {
 			$name = self::cell_value( $name, $normalize );
 			$value = self::cell_value( $value, $normalize );
 			if ( '' !== $name ) {
-				$attributes[ self::attribute_key( $name, $normalize ) ] = array( 'name' => $name, 'value' => $value );
+				$attributes[ self::identifier_key( $name, $normalize ) ] = array( 'name' => $name, 'value' => $value );
 			}
 		}
 		return $attributes;
@@ -707,29 +756,22 @@ final class CSV_Preflight {
 
 	/** Normalize product type aliases. */
 	private static function normalize_type( $type ) {
-		$type = strtolower( trim( (string) $type ) );
-		if ( in_array( $type, array( 'child', 'variant', 'productvariation' ), true ) ) {
-			return 'variation';
+		$types = array_map( 'trim', explode( ',', strtolower( (string) $type ) ) );
+		if ( in_array( $types[0], array( 'child', 'variant', 'productvariation' ), true ) ) {
+			$types[0] = 'variation';
+		} elseif ( in_array( $types[0], array( 'parent', 'variableproduct', 'variableitem' ), true ) ) {
+			$types[0] = 'variable';
 		}
-		if ( in_array( $type, array( 'parent', 'variableproduct', 'variableitem' ), true ) ) {
-			return 'variable';
-		}
-		return $type;
+		return implode( ', ', $types );
 	}
 
 	/** Return a deterministic exact or opted-in normalized identifier key. */
 	private static function identifier_key( $value, $normalize ) {
 		$value = (string) $value;
 		if ( $normalize ) {
-			$value = strtolower( trim( $value ) );
+			$value = trim( $value );
 		}
 		return $value;
-	}
-
-	/** Compare attribute names exactly unless whitespace normalization was opted in. */
-	private static function attribute_key( $value, $normalize ) {
-		$value = (string) $value;
-		return $normalize ? strtolower( trim( $value ) ) : $value;
 	}
 
 	/** Generate a private file token when the caller did not supply one. */

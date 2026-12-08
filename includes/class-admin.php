@@ -63,16 +63,13 @@ final class Admin {
 		?>
 		<div class="wrap vig-wrap">
 			<header class="vig-header">
-				<div class="vig-brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-				<div>
-					<h1><?php esc_html_e( 'Variation Import Guard', 'variation-import-guard' ); ?></h1>
-					<p><?php esc_html_e( 'Check product relationships in a CSV before WooCommerce imports it.', 'variation-import-guard' ); ?></p>
-				</div>
+				<h1><?php esc_html_e( 'Variation Import Guard', 'variation-import-guard' ); ?></h1>
+				<p><?php esc_html_e( 'Check product variations before a WooCommerce CSV import.', 'variation-import-guard' ); ?></p>
 			</header>
 			<?php if ( $error ) : ?>
 				<div class="notice notice-error"><p><?php echo esc_html( $error ); ?></p></div>
 			<?php endif; ?>
-			<p class="vig-safety-note"><strong><?php esc_html_e( 'Read-only preflight.', 'variation-import-guard' ); ?></strong> <?php esc_html_e( 'This tool checks your file and creates new downloads. It does not add, edit, or remove products.', 'variation-import-guard' ); ?></p>
+			<p class="vig-safety-note"><?php esc_html_e( 'This check creates CSV downloads and leaves your store catalog untouched.', 'variation-import-guard' ); ?></p>
 			<?php
 			if ( $job_token && preg_match( '/^[a-f0-9]{48}$/', $job_token ) ) {
 				$this->render_result( $job_token );
@@ -82,7 +79,7 @@ final class Admin {
 				$this->render_upload();
 			}
 			?>
-			<footer class="vig-footer"><span><?php esc_html_e( 'Files stay in a protected temporary folder and are removed after 24 hours.', 'variation-import-guard' ); ?></span></footer>
+			<footer class="vig-footer"><span><?php esc_html_e( 'Downloads expire after 24 hours. Scheduled cleanup removes expired files.', 'variation-import-guard' ); ?></span></footer>
 		</div>
 		<?php
 	}
@@ -91,14 +88,17 @@ final class Admin {
 	private function render_upload() {
 		?>
 		<section class="vig-card">
-			<div class="vig-step"><span>01</span><div><h2><?php esc_html_e( 'Choose a CSV file', 'variation-import-guard' ); ?></h2><p><?php esc_html_e( 'Upload a product or supplier CSV. The original file will stay untouched.', 'variation-import-guard' ); ?></p></div></div>
+			<div class="vig-section-heading">
+				<h2><?php esc_html_e( 'Choose a CSV file', 'variation-import-guard' ); ?></h2>
+				<p><?php esc_html_e( 'Upload a WooCommerce export or supplier CSV.', 'variation-import-guard' ); ?></p>
+			</div>
 			<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post" enctype="multipart/form-data">
 				<input type="hidden" name="action" value="variation_import_guard_stage">
 				<?php wp_nonce_field( 'variation_import_guard_stage_upload', 'variation_import_guard_nonce' ); ?>
 				<label class="vig-file-label" for="vig-file"><?php esc_html_e( 'CSV file (up to 8 MB)', 'variation-import-guard' ); ?></label>
-				<input id="vig-file" name="variation_import_guard_file" type="file" accept=".csv,text/csv" required>
-				<p class="description"><?php esc_html_e( 'Files with up to 15,000 data rows are supported. Larger files can be split and checked in separate batches.', 'variation-import-guard' ); ?></p>
-				<div class="vig-actions"><button type="submit" class="button button-primary button-hero"><?php esc_html_e( 'Continue to column mapping', 'variation-import-guard' ); ?></button></div>
+				<input id="vig-file" name="variation_import_guard_file" type="file" accept=".csv,text/csv" aria-describedby="vig-file-limits" required>
+				<p id="vig-file-limits" class="description"><?php esc_html_e( 'Up to 15,000 data rows and 256 columns.', 'variation-import-guard' ); ?></p>
+				<div class="vig-actions"><button type="submit" class="button button-primary"><?php esc_html_e( 'Continue to column mapping', 'variation-import-guard' ); ?></button></div>
 			</form>
 		</section>
 		<section class="vig-card vig-howto">
@@ -125,7 +125,10 @@ final class Admin {
 		$detected = $upload['mapping'];
 		?>
 		<section class="vig-card">
-			<div class="vig-step"><span>02</span><div><h2><?php esc_html_e( 'Confirm the columns', 'variation-import-guard' ); ?></h2><p><?php esc_html_e( 'Detected headers are selected for you. Change a field if your supplier uses a different name.', 'variation-import-guard' ); ?></p></div></div>
+			<div class="vig-section-heading">
+				<h2><?php esc_html_e( 'Confirm the columns', 'variation-import-guard' ); ?></h2>
+				<p><?php esc_html_e( 'Check the detected headers. Leave optional fields unmapped to skip their checks.', 'variation-import-guard' ); ?></p>
+			</div>
 			<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
 				<input type="hidden" name="action" value="variation_import_guard_process"><input type="hidden" name="token" value="<?php echo esc_attr( $token ); ?>">
 				<?php wp_nonce_field( 'variation_import_guard_process_' . $token, 'variation_import_guard_nonce' ); ?>
@@ -154,15 +157,15 @@ final class Admin {
 				</div>
 				<fieldset class="vig-options">
 					<legend><?php esc_html_e( 'Optional checks and repairs', 'variation-import-guard' ); ?></legend>
-					<label><input type="checkbox" name="normalize" value="1"> <?php esc_html_e( 'Trim surrounding whitespace in mapped values and attribute cells', 'variation-import-guard' ); ?></label>
-					<p class="description"><?php esc_html_e( 'Off by default. Matching stays case-sensitive. Trimming changes only the corrected download.', 'variation-import-guard' ); ?></p>
+					<label><input type="checkbox" name="normalize" value="1" aria-describedby="vig-trim-help"> <?php esc_html_e( 'Trim surrounding whitespace in mapped values and attribute cells', 'variation-import-guard' ); ?></label>
+					<p id="vig-trim-help" class="description"><?php esc_html_e( 'Off by default. Matching stays case-sensitive. Trimming changes only the corrected download.', 'variation-import-guard' ); ?></p>
 					<?php if ( function_exists( 'wc_get_product' ) ) : ?>
 						<label><input type="checkbox" name="catalog_check" value="1"> <?php esc_html_e( 'Compare SKUs and parent products with this store (read-only)', 'variation-import-guard' ); ?></label>
 					<?php else : ?>
 						<p class="description"><?php esc_html_e( 'Live catalog matching is available when WooCommerce is active.', 'variation-import-guard' ); ?></p>
 					<?php endif; ?>
 				</fieldset>
-				<div class="vig-actions"><a class="button" href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::PAGE ) ); ?>"><?php esc_html_e( 'Choose another file', 'variation-import-guard' ); ?></a><button type="submit" class="button button-primary button-hero"><?php esc_html_e( 'Run preflight', 'variation-import-guard' ); ?></button></div>
+				<div class="vig-actions"><a class="button" href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::PAGE ) ); ?>"><?php esc_html_e( 'Choose another file', 'variation-import-guard' ); ?></a><button type="submit" class="button button-primary"><?php esc_html_e( 'Run preflight', 'variation-import-guard' ); ?></button></div>
 			</form>
 		</section>
 		<div class="vig-file-meta"><span><?php echo esc_html( number_format_i18n( (int) $upload['bytes'] ) ); ?> <?php esc_html_e( 'bytes', 'variation-import-guard' ); ?></span><span><?php echo esc_html( count( $headers ) ); ?> <?php esc_html_e( 'columns detected', 'variation-import-guard' ); ?></span><span><?php echo esc_html( $upload['encoding'] ); ?> <?php esc_html_e( 'detected', 'variation-import-guard' ); ?></span></div>
@@ -181,21 +184,56 @@ final class Admin {
 		$status = 'ready' === $summary['status'] ? 'vig-status-ready' : ( 'review' === $summary['status'] ? 'vig-status-review' : 'vig-status-warnings' );
 		?>
 		<section class="vig-card vig-results">
-			<div class="vig-results-head"><div><div class="vig-step"><span>03</span><div><h2><?php esc_html_e( 'Preflight results', 'variation-import-guard' ); ?></h2><p><?php esc_html_e( 'Review findings before importing this file with WooCommerce.', 'variation-import-guard' ); ?></p></div></div></div><span class="vig-status <?php echo esc_attr( $status ); ?>"><?php echo esc_html( $this->status_label( $summary['status'] ) ); ?></span></div>
-			<div class="vig-stats" aria-label="<?php esc_attr_e( 'CSV summary', 'variation-import-guard' ); ?>">
+			<div class="vig-results-head">
+				<div class="vig-section-heading">
+					<h2><?php esc_html_e( 'Preflight results', 'variation-import-guard' ); ?></h2>
+					<p><?php esc_html_e( 'Review the findings before importing into WooCommerce.', 'variation-import-guard' ); ?></p>
+				</div>
+				<span class="vig-status <?php echo esc_attr( $status ); ?>"><?php echo esc_html( $this->status_label( $summary['status'] ) ); ?></span>
+			</div>
+			<dl class="vig-stats" aria-label="<?php esc_attr_e( 'CSV summary', 'variation-import-guard' ); ?>">
 				<?php $this->stat( __( 'Rows checked', 'variation-import-guard' ), $summary['rows'] ); ?>
 				<?php $this->stat( __( 'Variable parents', 'variation-import-guard' ), $summary['parents'] ); ?>
 				<?php $this->stat( __( 'Variations', 'variation-import-guard' ), $summary['variations'] ); ?>
 				<?php $this->stat( __( 'Orphan rows', 'variation-import-guard' ), $summary['orphan_rows'] ); ?>
 				<?php $this->stat( __( 'Duplicate SKUs', 'variation-import-guard' ), $summary['duplicate_skus'] ); ?>
-				<?php $this->stat( __( 'Rows to reorder', 'variation-import-guard' ), $summary['repairable_rows'] ); ?>
+				<?php $this->stat( __( 'Rows repaired', 'variation-import-guard' ), $summary['repairable_rows'] ); ?>
+			</dl>
+			<div class="vig-severity-summary">
+				<?php
+				// translators: %s: number of errors in the CSV report.
+				$errors = _n( '%s error', '%s errors', $summary['errors'], 'variation-import-guard' );
+				// translators: %s: number of warnings in the CSV report.
+				$warnings = _n( '%s warning', '%s warnings', $summary['warnings'], 'variation-import-guard' );
+				// translators: %s: number of notes in the CSV report.
+				$notices = _n( '%s note', '%s notes', $summary['notices'], 'variation-import-guard' );
+				?>
+				<span class="vig-severity-error"><?php echo esc_html( sprintf( $errors, number_format_i18n( $summary['errors'] ) ) ); ?></span>
+				<span class="vig-severity-warning"><?php echo esc_html( sprintf( $warnings, number_format_i18n( $summary['warnings'] ) ) ); ?></span>
+				<span><?php echo esc_html( sprintf( $notices, number_format_i18n( $summary['notices'] ) ) ); ?></span>
 			</div>
-			<div class="vig-severity-summary"><span class="vig-severity-error"><?php echo esc_html( number_format_i18n( $summary['errors'] ) ); ?> <?php esc_html_e( 'errors', 'variation-import-guard' ); ?></span><span class="vig-severity-warning"><?php echo esc_html( number_format_i18n( $summary['warnings'] ) ); ?> <?php esc_html_e( 'warnings', 'variation-import-guard' ); ?></span><span><?php echo esc_html( number_format_i18n( $summary['notices'] ) ); ?> <?php esc_html_e( 'notes', 'variation-import-guard' ); ?></span></div>
 			<?php if ( ! empty( $summary['catalog_checked'] ) ) : ?><p class="vig-inline-note"><?php esc_html_e( 'Store SKU matching ran as a read-only check.', 'variation-import-guard' ); ?></p><?php endif; ?>
 			<?php if ( ! empty( $summary['sample'] ) ) : ?>
-				<h3><?php esc_html_e( 'Findings and repair preview', 'variation-import-guard' ); ?></h3>
-				<div class="vig-table-wrap"><table class="widefat striped vig-findings"><thead><tr><th><?php esc_html_e( 'CSV row', 'variation-import-guard' ); ?></th><th><?php esc_html_e( 'Severity', 'variation-import-guard' ); ?></th><th><?php esc_html_e( 'Check', 'variation-import-guard' ); ?></th><th><?php esc_html_e( 'Finding', 'variation-import-guard' ); ?></th></tr></thead><tbody>
-					<?php foreach ( $summary['sample'] as $finding ) : ?><tr><td><?php echo esc_html( (string) $finding['row'] ); ?></td><td><span class="vig-finding-<?php echo esc_attr( $finding['severity'] ); ?>"><?php echo esc_html( ucfirst( $finding['severity'] ) ); ?></span></td><td><code><?php echo esc_html( $finding['code'] ); ?></code></td><td><?php echo esc_html( $finding['message'] ); ?></td></tr><?php endforeach; ?>
+				<h3 id="vig-findings-title"><?php esc_html_e( 'Findings and repair preview', 'variation-import-guard' ); ?></h3>
+				<div class="vig-table-wrap" role="region" aria-labelledby="vig-findings-title" tabindex="0"><table class="widefat striped vig-findings"><thead><tr><th scope="col"><?php esc_html_e( 'CSV row', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Severity', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Check', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Finding', 'variation-import-guard' ); ?></th></tr></thead><tbody>
+					<?php
+				$severity_labels = array(
+					'error'   => __( 'Error', 'variation-import-guard' ),
+					'warning' => __( 'Warning', 'variation-import-guard' ),
+					'notice'  => __( 'Note', 'variation-import-guard' ),
+				);
+				foreach ( $summary['sample'] as $finding ) :
+					?>
+					<tr>
+						<td><?php echo esc_html( (string) $finding['row'] ); ?></td>
+						<td><span class="vig-finding-<?php echo esc_attr( $finding['severity'] ); ?>"><?php echo esc_html( $severity_labels[ $finding['severity'] ] ); ?></span></td>
+						<td><code><?php echo esc_html( $finding['code'] ); ?></code></td>
+						<td>
+							<?php echo esc_html( $finding['message'] ); ?>
+							<code class="vig-mobile-check"><?php echo esc_html( $finding['code'] ); ?></code>
+						</td>
+					</tr>
+				<?php endforeach; ?>
 				</tbody></table></div>
 				<?php if ( $summary['errors'] + $summary['warnings'] + $summary['notices'] > count( $summary['sample'] ) ) : ?><p class="description"><?php esc_html_e( 'The full report includes every finding.', 'variation-import-guard' ); ?></p><?php endif; ?>
 			<?php else : ?><div class="vig-clean"><h3><?php esc_html_e( 'No issues found', 'variation-import-guard' ); ?></h3><p><?php esc_html_e( 'The CSV passed the checks that apply to its mapped columns.', 'variation-import-guard' ); ?></p></div><?php endif; ?>
@@ -216,7 +254,7 @@ final class Admin {
 			$this->fail( __( 'Choose a CSV file to continue.', 'variation-import-guard' ) );
 		}
 		$file = $_FILES['variation_import_guard_file']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated as a PHP upload, then the filename and size are checked before moving it.
-		if ( UPLOAD_ERR_OK !== (int) $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
+		if ( UPLOAD_ERR_OK !== $file['error'] || ! is_string( $file['tmp_name'] ) || ! is_string( $file['name'] ) || ! is_int( $file['size'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 			$this->fail( __( 'The upload did not finish. Check the file size allowed by your server and try again.', 'variation-import-guard' ) );
 		}
 		$name = sanitize_file_name( wp_unslash( $file['name'] ) );
@@ -261,20 +299,23 @@ final class Admin {
 			$this->fail( $inspection->get_error_message() );
 		}
 		$upload = array( 'user_id' => get_current_user_id(), 'path' => $path, 'bytes' => (int) $file['size'], 'headers' => $inspection['headers'], 'mapping' => $inspection['mapping'], 'encoding' => $inspection['encoding'], 'created' => time() );
-		set_transient( self::UPLOAD_PREFIX . $token, $upload, self::JOB_TTL );
+		if ( ! set_transient( self::UPLOAD_PREFIX . $token, $upload, self::JOB_TTL ) ) {
+			wp_delete_file( $path );
+			$this->fail( __( 'The upload could not be saved. Try again.', 'variation-import-guard' ) );
+		}
 		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'variation_import_guard_upload' => $token ), admin_url( 'tools.php' ) ) );
 		exit;
 	}
 
 	/** Run validation and store the result for authorized downloads. */
 	public function process_upload() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The token selects the matching per-upload nonce; it is format-checked before nonce verification.
-		$token = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
-		if ( ! preg_match( '/^[a-f0-9]{48}$/', $token ) ) {
-			$this->fail( __( 'The upload reference is invalid. Upload the CSV again.', 'variation-import-guard' ) );
-		}
 		if ( ! $this->can_manage() ) {
 			wp_die( esc_html__( 'You do not have permission to use this tool.', 'variation-import-guard' ) );
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The token selects the matching per-upload nonce; it is format-checked before nonce verification.
+		$token = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+		if ( ! preg_match( '/^[a-f0-9]{48}$/D', $token ) ) {
+			$this->fail( __( 'The upload reference is invalid. Upload the CSV again.', 'variation-import-guard' ) );
 		}
 		check_admin_referer( 'variation_import_guard_process_' . $token, 'variation_import_guard_nonce' );
 		$upload = get_transient( self::UPLOAD_PREFIX . $token );
@@ -286,37 +327,55 @@ final class Admin {
 		if ( isset( $_POST['mapping'] ) && is_array( $_POST['mapping'] ) ) {
 			$posted = wp_unslash( $_POST['mapping'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each key is allow-listed and each value must be decimal before absint.
 			foreach ( array( 'type', 'sku', 'parent', 'id', 'price', 'stock' ) as $role ) {
-				if ( isset( $posted[ $role ] ) && '' !== $posted[ $role ] && ctype_digit( (string) $posted[ $role ] ) ) {
+				if ( ! isset( $posted[ $role ] ) || ! is_string( $posted[ $role ] ) ) {
+					continue;
+				}
+				if ( '' === $posted[ $role ] ) {
+					$mapping[ $role ] = '';
+				} elseif ( ctype_digit( $posted[ $role ] ) && isset( $upload['headers'][ (int) $posted[ $role ] ] ) ) {
 					$mapping[ $role ] = absint( $posted[ $role ] );
+				} else {
+					$this->fail( __( 'A mapped column is no longer available. Review the column mapping and try again.', 'variation-import-guard' ) );
 				}
 			}
 		}
-		if ( ! isset( $mapping['type'], $mapping['sku'], $mapping['parent'] ) ) {
+		if ( ! isset( $mapping['type'], $mapping['sku'], $mapping['parent'] ) || in_array( '', array( $mapping['type'], $mapping['sku'], $mapping['parent'] ), true ) ) {
 			$this->fail( __( 'Map the product type, SKU, and parent columns before running the preflight.', 'variation-import-guard' ) );
 		}
+		$job_token = Storage::token();
 		$options = array(
 			'mapping' => $mapping,
 			'normalize' => isset( $_POST['normalize'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['normalize'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The action nonce was verified above.
 			'catalog_check' => isset( $_POST['catalog_check'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['catalog_check'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The action nonce was verified above.
-			'token' => $token,
+			'token' => $job_token,
 		);
-		$fixed_path = Storage::job_file( $token, 'fixed' );
-		$report_path = Storage::job_file( $token, 'report' );
+		$fixed_path = Storage::job_file( $job_token, 'fixed' );
+		$report_path = Storage::job_file( $job_token, 'report' );
 		if ( ! $fixed_path || ! $report_path ) {
 			$this->fail( __( 'The private working folder is not available.', 'variation-import-guard' ) );
 		}
-		$summary = CSV_Preflight::run( $upload['path'], $fixed_path, $report_path, $options );
-		wp_delete_file( $upload['path'] );
+		$claimed_path = trailingslashit( dirname( $fixed_path ) ) . $job_token . '-source.csv';
+		// An atomic move gives only one submission ownership of the staged file.
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Another submission may already have claimed this local file.
+		if ( ! @rename( $upload['path'], $claimed_path ) ) {
+			$this->fail( __( 'The staged file could not be opened for processing. It may already be in use. Upload it again if needed.', 'variation-import-guard' ) );
+		}
 		delete_transient( self::UPLOAD_PREFIX . $token );
+		try {
+			$summary = CSV_Preflight::run( $claimed_path, $fixed_path, $report_path, $options );
+		} finally {
+			wp_delete_file( $claimed_path );
+		}
 		if ( is_wp_error( $summary ) ) {
-			$error_token = Storage::token();
-			set_transient( 'variation_import_guard_error_' . $error_token, array( 'user_id' => get_current_user_id(), 'message' => $summary->get_error_message() ), MINUTE_IN_SECONDS * 10 );
-			wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'variation_import_guard_error' => $error_token ), admin_url( 'tools.php' ) ) );
-			exit;
+			$this->fail( $summary->get_error_message() );
 		}
 		$job = array( 'user_id' => get_current_user_id(), 'summary' => $summary, 'created' => time() );
-		set_transient( Storage::TRANSIENT_PREFIX . $token, $job, self::JOB_TTL );
-		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'variation_import_guard_job' => $token ), admin_url( 'tools.php' ) ) );
+		if ( ! set_transient( Storage::TRANSIENT_PREFIX . $job_token, $job, self::JOB_TTL ) ) {
+			wp_delete_file( $fixed_path );
+			wp_delete_file( $report_path );
+			$this->fail( __( 'The result could not be saved. Run the check again.', 'variation-import-guard' ) );
+		}
+		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'variation_import_guard_job' => $job_token ), admin_url( 'tools.php' ) ) );
 		exit;
 	}
 
@@ -346,11 +405,12 @@ final class Admin {
 
 	/** Inspect mapping metadata for safe file ownership. */
 	private function owned_upload( $upload ) {
-		$directory = Storage::ensure_directory();
-		if ( is_wp_error( $directory ) ) {
+		if ( ! is_array( $upload ) || ! isset( $upload['user_id'], $upload['path'] ) || get_current_user_id() !== (int) $upload['user_id'] || is_link( $upload['path'] ) ) {
 			return false;
 		}
-		return is_array( $upload ) && isset( $upload['user_id'], $upload['path'] ) && get_current_user_id() === (int) $upload['user_id'] && 0 === strpos( wp_normalize_path( $upload['path'] ), wp_normalize_path( trailingslashit( $directory ) ) );
+		$directory = Storage::ensure_directory();
+		$path = realpath( $upload['path'] );
+		return ! is_wp_error( $directory ) && false !== $path && realpath( $directory ) === dirname( $path );
 	}
 
 	/** Require a WooCommerce manager or WordPress administrator. */
@@ -369,7 +429,10 @@ final class Admin {
 	/** Render one count card. */
 	private function stat( $label, $value ) {
 		?>
-		<div class="vig-stat"><span><?php echo esc_html( $label ); ?></span><strong><?php echo esc_html( number_format_i18n( (int) $value ) ); ?></strong></div>
+		<div class="vig-stat">
+			<dt><?php echo esc_html( $label ); ?></dt>
+			<dd><?php echo esc_html( number_format_i18n( (int) $value ) ); ?></dd>
+		</div>
 		<?php
 	}
 
