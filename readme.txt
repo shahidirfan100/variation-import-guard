@@ -4,7 +4,7 @@ Tags: woocommerce, product-import, csv, product-variations, validation
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +15,10 @@ Check variation relationships and download a corrected WooCommerce product CSV b
 Variation Import Guard checks WooCommerce product CSV files before an import. It reports duplicate SKUs, missing parents, parent row order, attribute mismatches, missing variation prices, and invalid stock quantities. It can move variable parent rows before variation rows and map common supplier column names to WooCommerce's CSV headings.
 
 The checker never creates, updates, or deletes products. It writes a new corrected CSV and a separate row report. Store matching is optional and read-only.
+
+### Video walkthrough
+
+https://www.youtube.com/watch?v=xZjStZaa0QU
 
 == Features ==
 
@@ -72,6 +76,10 @@ Review every reported error and warning first. A clean CSV check does not confir
 The plugin does not send file contents or store data to an external service. CSV content is processed on your WordPress server. The uploaded source file is removed after processing. Download access expires after 24 hours.
 
 == Changelog ==
+
+= 1.0.4 =
+
+* Add the video walkthrough to the WordPress.org plugin description.
 
 = 1.0.3 =
 * Honor unmapped optional fields and keep matching case-sensitive when trimming whitespace.
