@@ -55,7 +55,7 @@ final class Storage {
 		$site_key = substr( hash( 'sha256', wp_normalize_path( ABSPATH ) ), 0, 16 );
 		foreach ( array_unique( array( get_temp_dir(), sys_get_temp_dir() ) ) as $candidate ) {
 			$parent = realpath( $candidate );
-			if ( $parent && is_dir( $parent ) && is_writable( $parent ) && self::is_private_path( $parent ) ) {
+			if ( $parent && is_dir( $parent ) && wp_is_writable( $parent ) && self::is_private_path( $parent ) ) {
 				$paths[] = trailingslashit( $parent ) . 'variation-import-guard-' . $site_key;
 			}
 		}

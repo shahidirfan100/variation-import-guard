@@ -1,6 +1,6 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · built: the project · redesign: polish · v2.0.0 */
 
-.wrap.vig-wrap {
+:root {
 	--vig-ink: #17251f;
 	--vig-muted: #4b5c54;
 	--vig-accent: #176142;
@@ -22,6 +22,9 @@
 	--vig-space-4: 16px;
 	--vig-space-6: 24px;
 	--vig-space-8: 32px;
+}
+
+.wrap.vig-wrap {
 	box-sizing: border-box;
 	max-inline-size: 1040px;
 	margin-block: var(--vig-space-6);
@@ -39,6 +42,7 @@
 	font-weight: 600;
 	line-height: 1.25;
 	overflow-wrap: break-word;
+	text-wrap: balance;
 }
 
 .vig-wrap p {
@@ -66,7 +70,8 @@
 .vig-safety-note {
 	margin: var(--vig-space-4) 0;
 	padding: var(--vig-space-2) var(--vig-space-3);
-	border-inline-start: 3px solid var(--vig-accent);
+	border: 1px solid var(--vig-border);
+	border-radius: var(--vig-radius);
 	background: var(--vig-green-tint);
 }
 
@@ -221,6 +226,7 @@
 }
 
 .vig-options {
+	--vig-checkbox-size: 16px;
 	min-inline-size: 0;
 	margin: var(--vig-space-6) 0 0;
 	padding: var(--vig-space-2) var(--vig-space-4) var(--vig-space-3);
@@ -234,17 +240,21 @@
 
 .vig-options label {
 	display: flex;
-	align-items: baseline;
+	align-items: flex-start;
 	gap: var(--vig-space-2);
 }
 
 .vig-options input {
 	flex: none;
-	margin: 0;
+	margin: 2px 0 0;
 }
 
 .vig-options .description {
 	margin: var(--vig-space-1) 0 var(--vig-space-3);
+}
+
+.vig-options #vig-trim-help {
+	margin-inline-start: calc(var(--vig-checkbox-size) + var(--vig-space-2));
 }
 
 .vig-file-meta,
@@ -391,6 +401,10 @@
 	white-space: normal;
 }
 
+.vig-findings .vig-mobile-check {
+	display: none;
+}
+
 .vig-downloads {
 	margin-block-start: var(--vig-space-6);
 	padding-block: var(--vig-space-4);
@@ -423,6 +437,12 @@
 	}
 }
 
+@media (max-width: 782px) {
+	.vig-options {
+		--vig-checkbox-size: 25px;
+	}
+}
+
 @media (max-width: 600px) {
 	.wrap.vig-wrap {
 		inline-size: calc(100% - var(--vig-space-4));
@@ -440,6 +460,32 @@
 
 	.vig-stats {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.vig-wrap .vig-findings {
+		min-inline-size: 0;
+	}
+
+	.vig-findings th:first-child {
+		white-space: normal;
+	}
+
+	.vig-findings th,
+	.vig-findings td {
+		padding-inline: var(--vig-space-2);
+	}
+
+	.vig-findings th:nth-child(3),
+	.vig-findings td:nth-child(3) {
+		display: none;
+	}
+
+	.vig-findings .vig-mobile-check {
+		display: block;
+		margin-block-start: var(--vig-space-1);
+		padding: 0;
+		color: var(--vig-muted);
+		font-size: 12px;
 	}
 
 	.vig-wrap .vig-actions .button {

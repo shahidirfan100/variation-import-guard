@@ -157,8 +157,8 @@ final class Admin {
 				</div>
 				<fieldset class="vig-options">
 					<legend><?php esc_html_e( 'Optional checks and repairs', 'variation-import-guard' ); ?></legend>
-					<label><input type="checkbox" name="normalize" value="1"> <?php esc_html_e( 'Trim surrounding whitespace in mapped values and attribute cells', 'variation-import-guard' ); ?></label>
-					<p class="description"><?php esc_html_e( 'Off by default. Matching stays case-sensitive. Trimming changes only the corrected download.', 'variation-import-guard' ); ?></p>
+					<label><input type="checkbox" name="normalize" value="1" aria-describedby="vig-trim-help"> <?php esc_html_e( 'Trim surrounding whitespace in mapped values and attribute cells', 'variation-import-guard' ); ?></label>
+					<p id="vig-trim-help" class="description"><?php esc_html_e( 'Off by default. Matching stays case-sensitive. Trimming changes only the corrected download.', 'variation-import-guard' ); ?></p>
 					<?php if ( function_exists( 'wc_get_product' ) ) : ?>
 						<label><input type="checkbox" name="catalog_check" value="1"> <?php esc_html_e( 'Compare SKUs and parent products with this store (read-only)', 'variation-import-guard' ); ?></label>
 					<?php else : ?>
@@ -199,12 +199,41 @@ final class Admin {
 				<?php $this->stat( __( 'Duplicate SKUs', 'variation-import-guard' ), $summary['duplicate_skus'] ); ?>
 				<?php $this->stat( __( 'Rows repaired', 'variation-import-guard' ), $summary['repairable_rows'] ); ?>
 			</dl>
-			<div class="vig-severity-summary"><span class="vig-severity-error"><?php echo esc_html( number_format_i18n( $summary['errors'] ) ); ?> <?php esc_html_e( 'errors', 'variation-import-guard' ); ?></span><span class="vig-severity-warning"><?php echo esc_html( number_format_i18n( $summary['warnings'] ) ); ?> <?php esc_html_e( 'warnings', 'variation-import-guard' ); ?></span><span><?php echo esc_html( number_format_i18n( $summary['notices'] ) ); ?> <?php esc_html_e( 'notes', 'variation-import-guard' ); ?></span></div>
+			<div class="vig-severity-summary">
+				<?php
+				// translators: %s: number of errors in the CSV report.
+				$errors = _n( '%s error', '%s errors', $summary['errors'], 'variation-import-guard' );
+				// translators: %s: number of warnings in the CSV report.
+				$warnings = _n( '%s warning', '%s warnings', $summary['warnings'], 'variation-import-guard' );
+				// translators: %s: number of notes in the CSV report.
+				$notices = _n( '%s note', '%s notes', $summary['notices'], 'variation-import-guard' );
+				?>
+				<span class="vig-severity-error"><?php echo esc_html( sprintf( $errors, number_format_i18n( $summary['errors'] ) ) ); ?></span>
+				<span class="vig-severity-warning"><?php echo esc_html( sprintf( $warnings, number_format_i18n( $summary['warnings'] ) ) ); ?></span>
+				<span><?php echo esc_html( sprintf( $notices, number_format_i18n( $summary['notices'] ) ) ); ?></span>
+			</div>
 			<?php if ( ! empty( $summary['catalog_checked'] ) ) : ?><p class="vig-inline-note"><?php esc_html_e( 'Store SKU matching ran as a read-only check.', 'variation-import-guard' ); ?></p><?php endif; ?>
 			<?php if ( ! empty( $summary['sample'] ) ) : ?>
 				<h3 id="vig-findings-title"><?php esc_html_e( 'Findings and repair preview', 'variation-import-guard' ); ?></h3>
 				<div class="vig-table-wrap" role="region" aria-labelledby="vig-findings-title" tabindex="0"><table class="widefat striped vig-findings"><thead><tr><th scope="col"><?php esc_html_e( 'CSV row', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Severity', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Check', 'variation-import-guard' ); ?></th><th scope="col"><?php esc_html_e( 'Finding', 'variation-import-guard' ); ?></th></tr></thead><tbody>
-					<?php foreach ( $summary['sample'] as $finding ) : ?><tr><td><?php echo esc_html( (string) $finding['row'] ); ?></td><td><span class="vig-finding-<?php echo esc_attr( $finding['severity'] ); ?>"><?php echo esc_html( ucfirst( $finding['severity'] ) ); ?></span></td><td><code><?php echo esc_html( $finding['code'] ); ?></code></td><td><?php echo esc_html( $finding['message'] ); ?></td></tr><?php endforeach; ?>
+					<?php
+				$severity_labels = array(
+					'error'   => __( 'Error', 'variation-import-guard' ),
+					'warning' => __( 'Warning', 'variation-import-guard' ),
+					'notice'  => __( 'Note', 'variation-import-guard' ),
+				);
+				foreach ( $summary['sample'] as $finding ) :
+					?>
+					<tr>
+						<td><?php echo esc_html( (string) $finding['row'] ); ?></td>
+						<td><span class="vig-finding-<?php echo esc_attr( $finding['severity'] ); ?>"><?php echo esc_html( $severity_labels[ $finding['severity'] ] ); ?></span></td>
+						<td><code><?php echo esc_html( $finding['code'] ); ?></code></td>
+						<td>
+							<?php echo esc_html( $finding['message'] ); ?>
+							<code class="vig-mobile-check"><?php echo esc_html( $finding['code'] ); ?></code>
+						</td>
+					</tr>
+				<?php endforeach; ?>
 				</tbody></table></div>
 				<?php if ( $summary['errors'] + $summary['warnings'] + $summary['notices'] > count( $summary['sample'] ) ) : ?><p class="description"><?php esc_html_e( 'The full report includes every finding.', 'variation-import-guard' ); ?></p><?php endif; ?>
 			<?php else : ?><div class="vig-clean"><h3><?php esc_html_e( 'No issues found', 'variation-import-guard' ); ?></h3><p><?php esc_html_e( 'The CSV passed the checks that apply to its mapped columns.', 'variation-import-guard' ); ?></p></div><?php endif; ?>
