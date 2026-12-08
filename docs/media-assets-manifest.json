@@ -42,26 +42,26 @@
     {
       "path": "assets/screenshot-1.png",
       "format": "PNG",
-      "width": 1022,
-      "height": 1032,
-      "bytes": 88387,
-      "sha256": "D0E6631EC31B5E1A363487694DC3F0CE2A2CD0F1D60B5845B80EA7B5E8A21736"
+      "width": 1160,
+      "height": 952,
+      "bytes": 108722,
+      "sha256": "E9E3ECB42D15256CFBF3D50EEDC923466AB286251758F4EE87313927725A36D9"
     },
     {
       "path": "assets/screenshot-2.png",
       "format": "PNG",
-      "width": 1022,
-      "height": 1032,
-      "bytes": 102538,
-      "sha256": "A3C3AFB87D2FEFBB3FACB7F8CBCA3CEDC25BE202A0D5BAF0CBA610F5BAA8868D"
+      "width": 1160,
+      "height": 952,
+      "bytes": 127536,
+      "sha256": "5F4A174253FD06E6F6571416CA335E3C6EA4CA84845B94F40FC3A09817801759"
     },
     {
       "path": "assets/screenshot-3.png",
       "format": "PNG",
-      "width": 1022,
-      "height": 1372,
-      "bytes": 130590,
-      "sha256": "48BA7880BD3F6892209C815A3C9280525EF862007DDF1C9CC5CF9BA428B4DD6B"
+      "width": 1160,
+      "height": 1162,
+      "bytes": 166222,
+      "sha256": "387D4C21EAAD46337935F0FDF47E98A1D107164D29ACD8011E388171979F9CB4"
     },
     {
       "path": "marketplace/assets/product-icon-160x160.png",

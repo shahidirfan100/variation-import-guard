@@ -32,11 +32,17 @@ register_activation_hook( __FILE__, array( 'VariationImportGuard\\Storage', 'act
 register_deactivation_hook( __FILE__, array( 'VariationImportGuard\\Storage', 'deactivate' ) );
 
 add_action(
-	'plugins_loaded',
+	'before_woocommerce_init',
 	static function () {
 		if ( class_exists( 'Automattic\\WooCommerce\\Utilities\\FeaturesUtil' ) ) {
 			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
 		}
+	}
+);
+
+add_action(
+	'plugins_loaded',
+	static function () {
 		( new \VariationImportGuard\Admin() )->register();
 	}
 );

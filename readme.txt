@@ -78,6 +78,7 @@ The plugin does not send file contents or store data to an external service. CSV
 * Preserve native attribute groups, recognize variation type flags and parent-managed stock, and improve CSV encoding and spool handling.
 * Keep uploads outside known web roots and prevent overlapping submissions from sharing working files.
 * Improve dashboard spacing, form labels, keyboard focus, and narrow-screen results.
+* Declare WooCommerce HPOS compatibility at the correct initialization hook.
 
 = 1.0.2 =
 * Prefix formula-like cells in both CSV downloads to prevent spreadsheet formula execution.
