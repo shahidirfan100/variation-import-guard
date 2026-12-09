@@ -36,3 +36,9 @@ This is a comparison of documented workflows. Standalone preflight and repair ca
 | WP Ultimate CSV Importer for WooCommerce | Companion importer for WooCommerce products, variations, and other records. [Listing](https://wordpress.org/plugins/import-woocommerce/) | Focus on explainable variation checks with a small administrative interface. |
 
 WooCommerce support threads describe trouble linking imported variations and interpreting parent identifiers. They establish specific scenarios worth testing. Use fixture tests and support feedback to measure how often the plugin catches those problems. [Variables and variations](https://wordpress.org/support/topic/issues-importing-variables-and-their-variations/) · [Product IDs](https://wordpress.org/support/topic/product-ids-messed-up/)
+
+## WordPress 7.2 compatibility and next audit priority
+
+[WP All Import for WooCommerce](https://wordpress.org/plugins/woocommerce-xml-csv-product-import/): WP All Import supports flexible product mapping. Prioritize proving that the corrected single CSV produces the expected parents and variations in the native importer; the current 7.2 runtime fixtures are a baseline, not comprehensive WooCommerce coverage.
+
+Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.

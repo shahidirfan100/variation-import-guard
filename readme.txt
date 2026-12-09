@@ -4,7 +4,7 @@ Tags: woocommerce, product-import, csv, product-variations, validation
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,6 +76,10 @@ Review every reported error and warning first. A clean CSV check does not confir
 The plugin does not send file contents or store data to an external service. CSV content is processed on your WordPress server. The uploaded source file is removed after processing. Download access expires after 24 hours.
 
 == Changelog ==
+
+= 1.0.5 =
+
+* Package the verified WordPress 7.2 compatibility update and keep the public video walkthrough in the plugin readme.
 
 = 1.0.4 =
 
