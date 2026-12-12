@@ -1,8 +1,36 @@
 # Variation Import Guard roadmap
 
+## WordPress.org priorities for 12 December 2026
+
+GitHub readme stable tag **1.0.5**. [Directory snapshot](https://wordpress.org/plugins/variation-import-guard/) **1.0.4**, fewer than 10 active installations. Check the current SVN stable tag, downloadable ZIP header and walkthrough before promoting 1.0.5. A cached listing can lag a release.
+
+Help merchants check a supplier CSV before importing it. Offer a small file they can inspect, correct and compare with the native WooCommerce importer.
+
+### Alternatives a user might consider
+
+| Directory listing | Documented workflow | Active installs |
+| --- | --- | --- |
+| [Listing](https://wordpress.org/plugins/product-import-export-for-woo/) | WebToffee imports and exports WooCommerce products and handles bulk CSV updates. | 80,000+ |
+| [Listing](https://wordpress.org/plugins/woocommerce-xml-csv-product-import/) | WP All Import for WooCommerce maps supplier fields and product variations. | 20,000+ |
+
+These are published descriptions and rounded install bands observed on the review date. They do not measure search position or comparative performance.
+
+### Next two decisions
+
+1. **First release check** — Publish six small fixtures including a variation-only update. Compare create and update decisions with native WooCommerce before and after 11.2. Record version and expected row outcome. Require zero unexplained blocker differences.
+2. **Next milestone** — Preview moved rows, changed headings and a sample of changed cells. Compare the preview with the downloaded file. Benchmark the documented 8 MB and 15,000-row limits separately.
+
+### Listing experiment
+
+- **Proposed short description** — Check WooCommerce variation CSVs for missing parents, duplicate SKUs and attribute errors. Download a corrected file before import.
+- **First screenshot** — Show one child above its parent, the row finding and the reordered download. Use the same SKU in the walkthrough and sample CSV.
+- **FAQ to answer** — Does downloading a corrected file change my product catalog?
+
+Record the first 20 WordPress.org results for “WooCommerce variation CSV missing parent” in the same locale each week for eight weeks. Record absence as outside the first 20. Keep the slug fixed. Compare four weeks before and after the description change, log release dates and track the public install band. Treat 10+ active installs as a planning target, not a prediction. If visibility improves without a band change, observe five first-time users attempting the pictured task before adding features.
+
 Variation Import Guard checks a WooCommerce CSV before an import writes to the catalog. The priority is to predict how WooCommerce will interpret each variation and show exactly what the corrected file changes. The existing [competitor review](docs/competitor-review.md) remains the background for this plan.
 
-## Now
+## Release milestones
 
 | Target | Work | Acceptance criteria | Impact / effort |
 | --- | --- | --- | --- |
@@ -36,9 +64,3 @@ This is a comparison of documented workflows. Standalone preflight and repair ca
 | WP Ultimate CSV Importer for WooCommerce | Companion importer for WooCommerce products, variations, and other records. [Listing](https://wordpress.org/plugins/import-woocommerce/) | Focus on explainable variation checks with a small administrative interface. |
 
 WooCommerce support threads describe trouble linking imported variations and interpreting parent identifiers. They establish specific scenarios worth testing. Use fixture tests and support feedback to measure how often the plugin catches those problems. [Variables and variations](https://wordpress.org/support/topic/issues-importing-variables-and-their-variations/) · [Product IDs](https://wordpress.org/support/topic/product-ids-messed-up/)
-
-## WordPress 7.2 compatibility and next audit priority
-
-[WP All Import for WooCommerce](https://wordpress.org/plugins/woocommerce-xml-csv-product-import/): WP All Import supports flexible product mapping. Prioritize proving that the corrected single CSV produces the expected parents and variations in the native importer; the current 7.2 runtime fixtures are a baseline, not comprehensive WooCommerce coverage.
-
-Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
