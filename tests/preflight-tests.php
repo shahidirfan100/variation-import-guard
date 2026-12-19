@@ -221,6 +221,15 @@ try {
 	$rows = read_csv( $fixed );
 	assert_true( 'path\\"quote' === $rows[2][6], 'Preserves a literal backslash and quote in a reordered variation row.' );
 
+	// A quoted supplier heading can contain more commas than there are columns.
+	$source = $root . DIRECTORY_SEPARATOR . 'quoted-delimiters.csv';
+	$headings = array( 'Type', 'SKU', 'Sizes "EU", small, medium, large, XL', 'Parent' );
+	foreach ( array( ',' => 'comma', ';' => 'semicolon', "\t" => 'tab', '|' => 'pipe' ) as $separator => $label ) {
+		write_csv( $source, array( $headings, array( 'simple', 'CAP', 'M', '' ) ), $separator );
+		$inspection = VariationImportGuard\CSV_Preflight::inspect_headers( $source );
+		assert_true( $label === $inspection['delimiter'] && $headings === $inspection['headers'], 'Ignores commas inside a quoted heading in a ' . $label . ' file.' );
+	}
+
 	// Delimited rows, BOM, and Windows-1252 characters are handled.
 	$source = $root . DIRECTORY_SEPARATOR . 'encoded.csv';
 	$csv = "\xEF\xBB\xBFType;SKU;Parent;Attribute 1 name;Attribute 1 value(s);Regular price;Name\r\nvariable;P-2;;Color;Caf\xE9, Red;;Caf\xE9 parent\r\nvariation;V-2;P-2;Color;Caf\xE9;2.00;Caf\xE9 item\r\n";

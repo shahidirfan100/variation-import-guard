@@ -424,6 +424,9 @@ final class CSV_Preflight {
 		$offset = ftell( $handle );
 		$line = fgets( $handle, 65536 );
 		fseek( $handle, $offset );
+		// A trial delimiter may not recognize quotes following the real delimiter.
+		// Mask quoted fields only in the sample, including doubled quotes.
+		$line = preg_replace( '/(^|[,;\t|])"[^"]*+(?:""[^"]*+)*+"(?=[,;\t|]|\r?\n?$)/', '$1""', (string) $line );
 		$candidates = array( ',', ';', "\t", '|' );
 		$best = ',';
 		$max = 1;
