@@ -422,11 +422,13 @@ final class CSV_Preflight {
 	/** Detect CSV delimiter from a short sample. */
 	private static function detect_delimiter( $handle ) {
 		$offset = ftell( $handle );
-		$line = fgets( $handle, 65536 );
+		$sample = (string) stream_get_contents( $handle, 65536 );
 		fseek( $handle, $offset );
 		// A trial delimiter may not recognize quotes following the real delimiter.
 		// Mask quoted fields only in the sample, including doubled quotes.
-		$line = preg_replace( '/(^|[,;\t|])"[^"]*+(?:""[^"]*+)*+"(?=[,;\t|]|\r?\n?$)/', '$1""', (string) $line );
+		$sample = (string) preg_replace( '/(^|[,;\t|])"[^"]*+(?:""[^"]*+)*+"(?=[,;\t|\r\n]|$)/', '$1""', $sample );
+		// A quoted heading can span physical lines. Stop at the first unquoted newline.
+		$line = substr( $sample, 0, strcspn( $sample, "\r\n" ) );
 		$candidates = array( ',', ';', "\t", '|' );
 		$best = ',';
 		$max = 1;
