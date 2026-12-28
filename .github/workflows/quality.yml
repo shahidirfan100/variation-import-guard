@@ -12,7 +12,7 @@ permissions:
 jobs:
   php:
     name: PHP ${{ matrix.php }} checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +35,7 @@ jobs:
 
   plugin-check:
     name: WordPress Plugin Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
 
   wordpress-runtime:
     name: WordPress ${{ matrix.wordpress }} and WooCommerce smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 22
     strategy:
       fail-fast: false
