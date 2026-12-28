@@ -64,3 +64,9 @@ This is a comparison of documented workflows. Standalone preflight and repair ca
 | WP Ultimate CSV Importer for WooCommerce | Companion importer for WooCommerce products, variations, and other records. [Listing](https://wordpress.org/plugins/import-woocommerce/) | Focus on explainable variation checks with a small administrative interface. |
 
 WooCommerce support threads describe trouble linking imported variations and interpreting parent identifiers. They establish specific scenarios worth testing. Use fixture tests and support feedback to measure how often the plugin catches those problems. [Variables and variations](https://wordpress.org/support/topic/issues-importing-variables-and-their-variations/) · [Product IDs](https://wordpress.org/support/topic/product-ids-messed-up/)
+
+## Browser quality gate (candidate, December 2026)
+
+- Require the existing quality workflow to pass Chrome on a disposable installation with WooCommerce at supported minimum and current WordPress/PHP combinations. Test upload, mapping, repair, read-only catalog check, downloads and the native importer; intentionally invalid nonce receives 403.
+- Check all three plugin screens at 320, 390, 768, 1024 and 1440 CSS pixels. Fail on overflow, serious/critical WCAG findings, uncaught JavaScript/console errors, DevTools requests that fail or return HTTP 4xx/5xx. Report warnings and navigation timing separately; preserve PHP and parser gates.
+- Upload fixture-only browser trace, screenshots, diagnostic JSON and PHP logs. No production credentials or site access.
