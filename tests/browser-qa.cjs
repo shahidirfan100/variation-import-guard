@@ -19,27 +19,52 @@ async function startBrowserQA(page, base, directory) {
   const origin = new URL(base);
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname), 'Browser QA must use a disposable loopback site');
   mkdirSync(directory, { recursive: true });
-  const report = { errors: [], warnings: [], failedRequests: [], httpErrors: [], externalFixtures: [], layouts: [], performance: [], accessibility: [] };
+  const report = { errors: [], warnings: [], failedRequests: [], httpErrors: [], externalFixtures: [], upstreamCompatibility: [], browserCanceledRequests: [], layouts: [], performance: [], accessibility: [] };
   const requests = new Map();
   const session = await page.context().newCDPSession(page);
-  session.on('Network.requestWillBeSent', event => requests.set(event.requestId, safeUrl(event.request.url)));
+  session.on('Network.requestWillBeSent', ({requestId, request}) => {
+    requests.set(requestId, {
+      url: safeUrl(request.url),
+      heartbeat: request.method === 'POST' && new URLSearchParams(request.postData || '').get('action') === 'heartbeat'
+    });
+  });
   session.on('Network.loadingFailed', event => {
-    report.failedRequests.push({ url: requests.get(event.requestId), error: event.errorText, canceled: !!event.canceled });
+    const request = requests.get(event.requestId);
+    const failure = { url: request?.url, error: event.errorText, canceled: !!event.canceled };
+    // Chrome may cancel these two core-only background requests as the test leaves a page.
+    // Keep their evidence, but never excuse failed plugin requests, an HTTP error or a non-canceled failure.
+    if (event.canceled && event.errorText === 'net::ERR_ABORTED' &&
+        (request?.url === origin.origin + '/favicon.ico' ||
+         (request?.url === origin.origin + '/wp-admin/admin-ajax.php' && request.heartbeat))) {
+      report.browserCanceledRequests.push(failure);
+    } else {
+      report.failedRequests.push(failure);
+    }
     requests.delete(event.requestId);
   });
   session.on('Network.loadingFinished', event => requests.delete(event.requestId));
   session.on('Network.responseReceived', ({ response }) => {
     if (response.status >= 400) report.httpErrors.push({ url: safeUrl(response.url), status: response.status });
   });
+  function consoleIssue(level, issue) {
+    // WordPress 6.x core's bundled legacy unload listener triggers this precise Chrome 155+ violation.
+    // It is not a plugin error; preserve it in the report with the upstream tracking link.
+    if (issue.url === origin.origin + '/wp-admin/load-scripts.php' &&
+        issue.text === 'Permissions policy violation: unload is not allowed in this document.') {
+      report.upstreamCompatibility.push({ ...issue, reference: 'https://core.trac.wordpress.org/ticket/62924' });
+    } else {
+      report[level === 'error' ? 'errors' : 'warnings'].push(issue);
+    }
+  }
   session.on('Log.entryAdded', ({ entry }) => {
     if (entry.level === 'error' || entry.level === 'warning') {
-      report[entry.level === 'error' ? 'errors' : 'warnings'].push({ source: 'devtools:' + entry.source, text: entry.text, url: safeUrl(entry.url) });
+      consoleIssue(entry.level, { source: 'devtools:' + entry.source, text: entry.text, url: safeUrl(entry.url) });
     }
   });
   page.on('pageerror', error => report.errors.push({ source: 'uncaught', text: error.message }));
   page.on('console', message => {
     if (message.type() === 'error' || message.type() === 'warning') {
-      report[message.type() === 'error' ? 'errors' : 'warnings'].push({ source: 'console', text: message.text(), url: safeUrl(message.location().url) });
+      consoleIssue(message.type(), { source: 'console', text: message.text(), url: safeUrl(message.location().url) });
     }
   });
   // A WordPress core avatar or emoji may otherwise send fixture data outside localhost.
@@ -96,7 +121,7 @@ async function startBrowserQA(page, base, directory) {
     writeFileSync(join(directory, 'browser-qa.json'), JSON.stringify(report, null, 2));
     assert.deepEqual({ errors: report.errors, failedRequests: report.failedRequests, httpErrors: report.httpErrors },
       { errors: [], failedRequests: [], httpErrors: [] }, 'Browser console or network gate failed; see browser-qa.json');
-    console.log('Browser QA checked %d layouts and captured %d warnings, %d fixture substitutions.', report.layouts.length, report.warnings.length, report.externalFixtures.length);
+    console.log('Browser QA checked %d layouts and recorded %d warnings, %d fixture substitutions, %d upstream compatibility notices and %d canceled core background requests.', report.layouts.length, report.warnings.length, report.externalFixtures.length, report.upstreamCompatibility.length, report.browserCanceledRequests.length);
   }
 
   return { inspect, finish };
