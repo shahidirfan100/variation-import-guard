@@ -12,7 +12,7 @@ permissions:
 jobs:
   php:
     name: PHP ${{ matrix.php }} checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +35,7 @@ jobs:
 
   plugin-check:
     name: WordPress Plugin Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -54,12 +54,21 @@ jobs:
 
   wordpress-runtime:
     name: WordPress ${{ matrix.wordpress }} and WooCommerce smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
-        wordpress: ['6.8.3', '7.2']
+        include:
+          - wordpress: '6.0'
+            php: '7.4'
+            woocommerce: '7.0.1'
+          - wordpress: '6.8.3'
+            php: '8.4'
+            woocommerce: '10.0.4'
+          - wordpress: '7.2'
+            php: '8.4'
+            woocommerce: '10.0.4'
     services:
       database:
         image: mariadb:10.11
@@ -83,7 +92,7 @@ jobs:
       - name: Set up PHP and WP-CLI
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ matrix.php }}
           extensions: ctype, curl, fileinfo, iconv, mbstring, mysqli, zip
           tools: wp-cli
           coverage: none
@@ -92,6 +101,7 @@ jobs:
         env:
           VIG_DB_PORT: ${{ job.services.database.ports['3306'] }}
           VIG_WORDPRESS_VERSION: ${{ matrix.wordpress }}
+          VIG_WOOCOMMERCE_VERSION: ${{ matrix.woocommerce }}
         run: |
           set -euo pipefail
           site="$RUNNER_TEMP/vig-wordpress"
@@ -113,10 +123,13 @@ jobs:
           cp assets/css/admin.css "$plugin/assets/css/"
           wp --path="$site" plugin activate variation-import-guard
           wp --path="$site" plugin is-active variation-import-guard
-          wp --path="$site" plugin install woocommerce --version=10.0.4 --activate
+          wp --path="$site" plugin install woocommerce --version="$VIG_WOOCOMMERCE_VERSION" --activate
           wp --path="$site" plugin is-active woocommerce
 
-      - name: Exercise the admin workflow and native importer
+      - name: Install pinned browser test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/vig-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2 axe-core@4.10.3
+
+      - name: Exercise Chrome DevTools, admin workflow and native importer
         run: |
           set -euo pipefail
           site="$RUNNER_TEMP/vig-wordpress"
@@ -126,9 +139,11 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 --output /dev/null "$VIG_TEST_ORIGIN/wp-login.php"
+          export NODE_PATH="$RUNNER_TEMP/vig-browser/node_modules"
+          node tests/admin-ui.cjs
           python3 tests/wordpress-smoke.py
           wp --path="$site" eval-file tests/woocommerce-smoke.php
-          if [[ -f "$site/wp-content/debug.log" ]] && grep -Ei 'FeaturesController::declare_compatibility|PHP (Fatal|Parse) error' "$site/wp-content/debug.log"; then
+          if [[ -f "$site/wp-content/debug.log" ]] && grep -Ei 'FeaturesController::declare_compatibility|PHP (Fatal|Parse) error|PHP (Warning|Notice|Deprecated).*variation-import-guard' "$site/wp-content/debug.log"; then
             exit 1
           fi
 
@@ -141,3 +156,15 @@ jobs:
           if [[ -f "$RUNNER_TEMP/vig-wordpress/wp-content/debug.log" ]]; then
             tail -25 "$RUNNER_TEMP/vig-wordpress/wp-content/debug.log"
           fi
+
+      - name: Archive browser and PHP evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vig-runtime-${{ matrix.wordpress }}-${{ matrix.php }}
+          path: |
+            ${{ runner.temp }}/vig-browser-evidence
+            ${{ runner.temp }}/vig-php.log
+            ${{ runner.temp }}/vig-wordpress/wp-content/debug.log
+          if-no-files-found: warn
+          retention-days: 7
