@@ -19,12 +19,13 @@ async function main() {
     }
   }
   try {
-    await page.goto(base + '/wp-login.php');
+    await page.goto(base + '/wp-login.php?redirect_to=' + encodeURIComponent(base + plugin));
     await page.locator('#user_login').fill('demo-admin');
     await page.locator('#user_pass').fill(process.env.VIG_TEST_PASSWORD);
     await page.locator('#wp-submit').click();
+    await page.waitForLoadState('networkidle');
     assert((await page.context().cookies(base)).some(cookie => cookie.name.startsWith('wordpress_logged_in_')));
-    await page.goto(base + plugin);
+    if (page.url() !== base + plugin) await page.goto(base + plugin);
     await page.getByRole('heading', { name: 'Choose a CSV file' }).waitFor();
     await inspect('upload');
     const input = page.getByLabel('CSV file (up to 8 MB)');
@@ -63,6 +64,9 @@ async function main() {
     });
     assert.equal(badNonce.status(), 403);
     failed = false;
+  } catch (error) {
+    console.error('Browser workflow failed:', error);
+    throw error;
   } finally {
     try { await qa.finish(failed); } finally { await browser.close(); }
   }
